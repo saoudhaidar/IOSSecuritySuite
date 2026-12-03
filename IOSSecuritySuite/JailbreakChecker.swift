@@ -315,6 +315,7 @@ internal class JailbreakChecker {
         
         let paths = [
             "/var/lib/undecimus/apt", // unc0ver
+            "/var/jb", // rootless jailbreak root (Dopamine, palera1n)
             "/Applications",
             "/Library/Ringtones",
             "/Library/Wallpaper",
@@ -380,6 +381,8 @@ internal class JailbreakChecker {
     static let rootlessSuspiciousLibraries = [
         "/var/jb/", // anything loaded from the rootless jailbreak root
         "/.jbroot-", // roothide's randomised jailbreak root
+        "/procursus/", // the resolved /var/jb target, if dyld records real paths
+        "/TweakInject/", // ElleKit's tweak directory
         "systemhook.dylib", // Dopamine's per-process injection library
         "roothideinit", // roothide
         "ellekit" // ElleKit, the hooking library on Dopamine and palera1n
