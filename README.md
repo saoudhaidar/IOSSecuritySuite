@@ -39,6 +39,8 @@ After adding ISS to your project, you will also need to update your main Info.pl
     <string>zbra</string>
     <string>filza</string>
     <string>activator</string>
+    <string>dopamine</string>
+    <string>palera1n</string>
 </array>
 ```
 

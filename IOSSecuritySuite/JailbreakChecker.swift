@@ -105,7 +105,9 @@ internal class JailbreakChecker {
             "sileo://",
             "zbra://",
             "filza://",
-            "activator://"
+            "activator://",
+            "dopamine://", // Dopamine (rootless / roothide)
+            "palera1n://" // palera1n
         ]
         
         if Thread.isMainThread {
@@ -211,8 +213,31 @@ internal class JailbreakChecker {
                 return (false, "Suspicious file exists: \(path)")
             }
         }
-        
+
+        // Rootless jailbreaks (iOS 15+: Dopamine, palera1n) keep everything under /var/jb, a symlink
+        // into a randomised /private/preboot directory. `lstat` reports the link itself, so it still
+        // matches when the link target is hidden from the sandbox, where `fileExists` would not.
+        for path in rootlessJailbreakPaths where pathExistsWithoutFollowingLinks(path) {
+            return (false, "Suspicious file exists: \(path)")
+        }
+
         return (true, "")
+    }
+
+    static let rootlessJailbreakPaths = [
+        "/var/jb",
+        "/private/var/jb",
+        "/var/jb/.installed_dopamine", // Dopamine
+        "/var/jb/.procursus_strapped", // Procursus bootstrap (Dopamine, palera1n)
+        "/var/jb/usr/lib/libellekit.dylib", // ElleKit hooking library
+        "/var/jb/Library/MobileSubstrate/DynamicLibraries",
+        "/var/jb/Applications/Sileo.app",
+        "/var/jb/Applications/Zebra.app"
+    ]
+
+    private static func pathExistsWithoutFollowingLinks(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0
     }
     
     private static func checkSuspiciousFilesCanBeOpened() -> CheckResult {
@@ -290,6 +315,7 @@ internal class JailbreakChecker {
         
         let paths = [
             "/var/lib/undecimus/apt", // unc0ver
+            "/var/jb", // rootless jailbreak root (Dopamine, palera1n)
             "/Applications",
             "/Library/Ringtones",
             "/Library/Wallpaper",
@@ -336,21 +362,36 @@ internal class JailbreakChecker {
             "Electra",
             "AppSyncUnified-FrontBoard.dylib",
             "Shadow"
-        ]
-        
+        ] + rootlessSuspiciousLibraries
+
         for libraryIndex in 0..<_dyld_image_count() {
-            
+
             // _dyld_get_image_name returns const char * that needs to be casted to Swift String
             guard let loadedLibrary = String(validatingUTF8: _dyld_get_image_name(libraryIndex)) else { continue }
-            
-            for suspiciousLibrary in suspiciousLibraries {
-                if loadedLibrary.lowercased().contains(suspiciousLibrary.lowercased()) {
-                    return (false, "Suspicious library loaded: \(loadedLibrary)")
-                }
+
+            if let match = suspiciousLibraryMatch(loadedLibrary, suspiciousLibraries: suspiciousLibraries) {
+                return (false, "Suspicious library loaded: \(match)")
             }
         }
-        
+
         return (true, "")
+    }
+
+    /// Names and directory fragments injected by rootless (Dopamine, palera1n) and roothide jailbreaks.
+    static let rootlessSuspiciousLibraries = [
+        "/var/jb/", // anything loaded from the rootless jailbreak root
+        "/.jbroot-", // roothide's randomised jailbreak root
+        "/procursus/", // the resolved /var/jb target, if dyld records real paths
+        "/TweakInject/", // ElleKit's tweak directory
+        "systemhook.dylib", // Dopamine's per-process injection library
+        "roothideinit", // roothide
+        "ellekit" // ElleKit, the hooking library on Dopamine and palera1n
+    ]
+
+    /// Returns the loaded image path when it matches any entry, case-insensitively.
+    static func suspiciousLibraryMatch(_ loadedLibrary: String, suspiciousLibraries: [String]) -> String? {
+        let lowercased = loadedLibrary.lowercased()
+        return suspiciousLibraries.contains { lowercased.contains($0.lowercased()) } ? loadedLibrary : nil
     }
     
     private static func checkSuspiciousObjCClasses() -> CheckResult {
